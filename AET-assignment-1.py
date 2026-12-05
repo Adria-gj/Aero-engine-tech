@@ -108,9 +108,28 @@ def Mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow):
     return p64, T64, mass_flow_64, CP_64
 
 #Dry mode (AB OFF)
-def DryMode_duct(p64):
-    p7 = AB_p_ratio_dry*p64
-    return p7
+#def DryMode_duct(p64):
+  #  p7 = AB_p_ratio_dry*p64
+   # return p7
+
+#Duct function Test
+mode = input('Do you want dry or wet mode?: ').lower()
+print(mode)
+def Duct(p64, T64, mass_flow_64, afterburner_temp, AB_comb_efficiency, fuel_caloric_value, AB_p_ratio_wet):
+   if mode == 'dry':
+       p7 = AB_p_ratio_dry * p64
+       T7 = T64
+   if mode == 'wet':
+       fuel_mass_flow_AB = (mass_flow_64 * CP_gas * (afterburner_temp - T64) / (AB_comb_efficiency * fuel_caloric_value))
+       gas_mass_flow_AB = fuel_mass_flow_AB + mass_flow_64
+       p7 = p64 * AB_p_ratio_wet
+       T7 = afterburner_temp
+   else:
+       print()
+
+
+#Nozzle is convergent only!!
+
 
 
 #Cruise, dry mode
