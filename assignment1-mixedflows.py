@@ -13,6 +13,7 @@ ambient_temp = 216 #K #static
 ambient_pressure = 0.22631e5 #Pa #static
 ISA_temp = 288.15 #K
 ISA_pressure = 101325 #Pa
+R = 287
 
 
 #Engine Specs @ 11km
@@ -160,14 +161,57 @@ def Mixed_mass_flow(M, ambient_t, ambient_p):
 
 #Temperature after mixing using conservation of enthalpy
 def Mixed_temp(M, ambient_t, ambient_p):
-    CP_64 = (bypass_mass_flow(M,ambient_t,ambient_p)*CP_air+CC_mass_flow(M,ambient_t,ambient_p)*CP_gas)/(Mixed_mass_flow(M, ambient_t, ambient_p))
-    T64 = (bypass_mass_flow(M,ambient_t,ambient_p)*CP_air*LPC_temperature(M, ambient_t)+CC_mass_flow(M, ambient_t, ambient_p)*CP_gas*LPT_temperature(M, ambient_t, ambient_p))/(Mixed_mass_flow(M, ambient_t, ambient_p)*CP_64)
-    return T64
+    cp_mix = (bypass_mass_flow(M,ambient_t,ambient_p)*CP_air+CC_mass_flow(M,ambient_t,ambient_p)*CP_gas)/(Mixed_mass_flow(M, ambient_t, ambient_p))
+    t64 = (bypass_mass_flow(M,ambient_t,ambient_p)*CP_air*LPC_temperature(M, ambient_t)+CC_mass_flow(M, ambient_t, ambient_p)*CP_gas*LPT_temperature(M, ambient_t, ambient_p))/(Mixed_mass_flow(M, ambient_t, ambient_p)*cp_mix)
+    kappa_mix = cp_mix/(cp_mix - R)
+    return (t64, cp_mix, kappa_mix)
+print(Mixed_temp(Cruise_speed, ambient_temp, ambient_pressure))
 
 #Dry mode (AB OFF)
 def DryMode_duct_pressure(M, ambient_t, ambient_p):
     p7 = AB_p_ratio_dry*Mixed_pressure(M, ambient_t, ambient_p)
     return p7
+#In dry mode, AB temperature and mass flow = that of mixing stage
+
+def Critical_pressure_ratio_dry(M, ambient_t, ambient_p):
+    crit_ratio_dry = (1- 1/Nozzle_efficiency_dry*((Mixed_temp(M, ambient_t, ambient_p)[2]-1)/(Mixed_temp(M, ambient_t, ambient_p)[2]+1)))**(-Mixed_temp(M, ambient_t, ambient_p)[2]/(Mixed_temp(M, ambient_t, ambient_p)[2]-1))
+    if DryMode_duct_pressure(Cruise_speed, ambient_temp, ambient_pressure)/ambient_pressure > crit_ratio_dry:
+        pass #print("choked")
+    else:
+        pass #print("not choked")
+    #print(crit_ratio_dry, DryMode_duct_pressure(Cruise_speed, ambient_temp, ambient_pressure)/ambient_pressure)
+    return crit_ratio_dry
+#print(Critical_pressure_ratio_dry())
+#Choked nozzle at both cruise and max speed in the dry case, so choked nozzle calculations now for both speeds
+def dry_nozzle_conditions(M, ambient_t, ambient_p):
+    dry_nozzle_temp = Mixed_temp(M, ambient_t, ambient_p)[0]*(2/(Mixed_temp(M, ambient_t, ambient_p)[2] +1))
+    dry_nozzle_pressure = DryMode_duct_pressure(M, ambient_t, ambient_p)/Critical_pressure_ratio_dry(M, ambient_t, ambient_p)
+    dry_nozzle_mass_flow = Mixed_mass_flow(M, ambient_t, ambient_p)
+    return (dry_nozzle_temp, dry_nozzle_pressure, dry_nozzle_mass_flow)
+
+def dry_thrust(M, ambient_t, ambient_p):
+    v_8 = np.sqrt(Mixed_temp(M, ambient_t, ambient_p)[2]*R*dry_nozzle_conditions(M, ambient_t, ambient_p)[0])
+    rho_8 = dry_nozzle_conditions(M, ambient_t, ambient_p)[1]/(R*dry_nozzle_conditions(M, ambient_t, ambient_p)[0])
+    A_8 = Mixed_mass_flow(M, ambient_t, ambient_p)/(rho_8*v_8)
+    v_ambient = M*np.sqrt(kappa_air*R*ambient_t)
+    thrust_dry = Mixed_mass_flow(M, ambient_t, ambient_p) * (v_8 - v_ambient) + A_8*(dry_nozzle_conditions(M, ambient_t, ambient_p)[1] - ambient_p)
+    return thrust_dry
 
 
 
+#Wet mode (AB ON)
+def wet_afterburner_mass_flow(M, ambient_t, ambient_p):
+    AB_fuel_mass_flow = (Mixed_mass_flow(M, ambient_t, ambient_p)*Mixed_temp(M, ambient_t, ambient_p)[2]*(afterburner_temp- Mixed_temp(M, ambient_t, ambient_p)[0])/(AB_comb_efficiency*fuel_caloric_value))
+    AB_mass_flow = AB_fuel_mass_flow + Mixed_mass_flow(M, ambient_t, ambient_p)
+    return AB_mass_flow
+
+def wet_afterburner_pressure(M, ambient_t, ambient_p):
+    AB_p = Mixed_pressure(M, ambient_t, ambient_p)*AB_p_ratio_wet
+    return AB_p
+
+
+def Critical_pressire_ratio_wet():
+    crit_pressure_wet = (1- 1/Nozzle_efficiency_wet*((kappa_gas-1)/(kappa_gas+1)))**(-kappa_gas/(kappa_gas-1))
+    return crit_pressure_wet
+
+print(dry_thrust(Cruise_speed, ambient_temp, ambient_pressure))
