@@ -201,7 +201,7 @@ def dry_thrust(M, ambient_t, ambient_p):
 
 #Wet mode (AB ON)
 def wet_afterburner_mass_flow(M, ambient_t, ambient_p):
-    AB_fuel_mass_flow = (Mixed_mass_flow(M, ambient_t, ambient_p)*Mixed_temp(M, ambient_t, ambient_p)[2]*(afterburner_temp- Mixed_temp(M, ambient_t, ambient_p)[0])/(AB_comb_efficiency*fuel_caloric_value))
+    AB_fuel_mass_flow = (Mixed_mass_flow(M, ambient_t, ambient_p)*Mixed_temp(M, ambient_t, ambient_p)[1]*(afterburner_temp- Mixed_temp(M, ambient_t, ambient_p)[0])/(AB_comb_efficiency*fuel_caloric_value))
     AB_mass_flow = AB_fuel_mass_flow + Mixed_mass_flow(M, ambient_t, ambient_p)
     return AB_mass_flow
 
@@ -209,9 +209,16 @@ def wet_afterburner_pressure(M, ambient_t, ambient_p):
     AB_p = Mixed_pressure(M, ambient_t, ambient_p)*AB_p_ratio_wet
     return AB_p
 
-
-def Critical_pressire_ratio_wet():
+def Critical_pressure_ratio_wet():
     crit_pressure_wet = (1- 1/Nozzle_efficiency_wet*((kappa_gas-1)/(kappa_gas+1)))**(-kappa_gas/(kappa_gas-1))
     return crit_pressure_wet
 
+def wet_nozzle_conditions(M, ambient_t, ambient_p):
+    wet_nozzle_temp = afterburner_temp*(2/(kappa_gas +1))
+    wet_nozzle_pressure = wet_afterburner_pressure(M, ambient_t, ambient_p)/Critical_pressure_ratio_wet()
+    wet_nozzle_mass_flow = wet_afterburner_mass_flow(M, ambient_t, ambient_p)
+    return (wet_nozzle_temp, wet_nozzle_pressure, wet_nozzle_mass_flow)
+
 print(dry_thrust(Cruise_speed, ambient_temp, ambient_pressure))
+print(wet_nozzle_conditions(Cruise_speed, ambient_temp, ambient_pressure))
+print(Mixed_mass_flow(Cruise_speed, ambient_temp, ambient_pressure))
