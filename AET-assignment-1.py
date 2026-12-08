@@ -1,10 +1,26 @@
 import numpy as np
+import tabulate as tb
+
 #params
 MTOW = 19.2 *1000#kg
 EW = 8.6 *1000 #kg
 payload = 7.7 *1000 #kg
 Cruise_speed = 0.9 #mach
 Max_speed = 2.0 #mach
+
+#User input for speed and mode
+speed = input('At which speed are we flying? Type "cruise" or "max": ').lower()
+print(speed)
+mode = input('Do you want dry or wet mode?: ').lower()
+print(mode)
+
+def Mach_number(speed):
+    if speed == 'cruise':
+        M = Cruise_speed
+    elif speed == 'max':
+        M = Max_speed
+    return M
+
 combat_radius = 550 #km
 ferry_range = 4200 #km
 ceiling = 15.2*1000 #m
@@ -113,27 +129,47 @@ def Mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow):
    # return p7
 
 #Duct function Test
-mode = input('Do you want dry or wet mode?: ').lower()
-print(mode)
-def Duct(p64, T64, mass_flow_64, afterburner_temp, AB_comb_efficiency, fuel_caloric_value, AB_p_ratio_wet):
-   if mode == 'dry':
+def Duct(p64, T64, mass_flow_64, mode):
+    if mode == 'dry':
        p7 = AB_p_ratio_dry * p64
        T7 = T64
-   if mode == 'wet':
+       gas_mass_flow_AB = mass_flow_64
+       fuel_mass_flow_AB = 0
+    elif mode == 'wet':
        fuel_mass_flow_AB = (mass_flow_64 * CP_gas * (afterburner_temp - T64) / (AB_comb_efficiency * fuel_caloric_value))
        gas_mass_flow_AB = fuel_mass_flow_AB + mass_flow_64
        p7 = p64 * AB_p_ratio_wet
        T7 = afterburner_temp
-   else:
-       print()
-
+    return gas_mass_flow_AB, p7,T7, fuel_mass_flow_AB
 
 #Nozzle is convergent only!!
 
+def nozzle(p7, T7, gas_mass_flow_AB, mode):
+    if mode == 'dry':
+        Nozzle_eff = Nozzle_efficiency_dry
+    elif mode == 'wet':
+        Nozzle_eff = Nozzle_efficiency_wet
+    crit_p_ratio = 1 / (1 - (kappa_gas - 1) / (Nozzle_eff * (kappa_gas + 1))) ** (kappa_gas / (kappa_gas - 1))
+    if p7 / ambient_pressure > crit_p_ratio:
+        # Flow is chocked
+        p8 = p7/crit_p_ratio
+        T8 = T7/((kappa_gas+1)/2)
+        mass_flow_nozzle = gas_mass_flow_AB
+    else:
+        # Flow is unchocked
+        p8 = ambient_pressure
+        T8 = T7*(1-Nozzle_eff*(1-((ambient_pressure/p7)**((kappa_gas-1)/kappa_gas))))
+        mass_flow_nozzle = gas_mass_flow_AB
+    return Nozzle_eff, crit_p_ratio, mass_flow_nozzle, p8, T8
 
 
+
+#    p8
+#    T8
+#    mass_flow_8
+#    return
 #Cruise, dry mode
-M = Cruise_speed
+M = Mach_number(speed)
 p2, T2, mdot_inlet = inlet(M, ambient_temp, ambient_pressure)
 p21, T21, bypass_m, core_m = LPC(p2, T2, mdot_inlet)
 p3, T3 = HPC(p21, T21)
@@ -141,7 +177,10 @@ p41, T41, gas_mass_flow, fuel_mass_flow = CC(p3, T3, core_m)
 p44, T44 = HPT(p41, T41, gas_mass_flow, core_m, T3, T21)
 p5, T5 = LPT(p44, T44, gas_mass_flow, mdot_inlet, T21, T2)
 p64, T64, mass_flow_64, CP_64 = Mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow)
-p7 = DryMode_duct(p64)
+gas_mass_flow_AB, p7,T7, fuel_mass_flow_AB = Duct(p64, T64, mass_flow_64, mode)
+Nozzle_eff, crit_p_ratio, mass_flow_nozzle, p8, T8 = nozzle(p7, T7, gas_mass_flow_AB, mode)
 
-print("LPC Temperature (@Cruise speed) =",T21,"K")
-print("Mixed Pressure (@Cruise speed) =",p64,"Pa")
+
+table = [['inlet (2)','bypass (13)', 'LPC (21)', 'HPC (3)', 'CC (41)', 'HPT (44)', 'LPT (5)', 'Mixer (64)', 'Duct (7)', 'Nozzle (8, static)'], ['p [bar]'] + [p/1e5 for p in [p2, p21, p21, p3, p41, p44, p5, p64, p7, p8]], ['T [K]', T2,T21, T21, T3, T41, T44, T5, T64, T7, T8], ['Mass flow [kg/s]',mdot_inlet ,bypass_m, core_m, core_m, gas_mass_flow, gas_mass_flow , gas_mass_flow, mass_flow_64, gas_mass_flow_AB, mass_flow_nozzle]]
+print('For a F100 engine operating at', speed,'speed in',mode,'mode The properties of p, T and mdot are given in the table below')
+print(tb.tabulate(table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.2f'))
