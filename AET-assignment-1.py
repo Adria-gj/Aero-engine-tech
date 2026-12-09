@@ -151,12 +151,12 @@ def nozzle(p7, T7, gas_mass_flow_AB, mode):
         Nozzle_eff = Nozzle_efficiency_wet
     crit_p_ratio = 1 / (1 - (kappa_gas - 1) / (Nozzle_eff * (kappa_gas + 1))) ** (kappa_gas / (kappa_gas - 1))
     if p7 / ambient_pressure > crit_p_ratio:
-        # Flow is chocked
+        # Flow is choked
         p8 = p7/crit_p_ratio
         T8 = T7/((kappa_gas+1)/2)
         mass_flow_nozzle = gas_mass_flow_AB
     else:
-        # Flow is unchocked
+        # Flow is unchoked
         p8 = ambient_pressure
         T8 = T7*(1-Nozzle_eff*(1-((ambient_pressure/p7)**((kappa_gas-1)/kappa_gas))))
         mass_flow_nozzle = gas_mass_flow_AB
