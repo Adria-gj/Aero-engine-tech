@@ -173,7 +173,8 @@ def thrust (p8, T8, mass_flow_nozzle):
     Fm = mass_flow_nozzle*(v8-v_inf)
     Fp = A8*(p8-ambient_pressure)
     Ft = Fm + Fp
-    return rho8, v8, A8, v_inf, Fm, Fp, Ft
+    vj = (Ft/mass_flow_nozzle) + v_inf
+    return rho8, v8, A8, v_inf, Fm, Fp, Ft, vj
 
 def run_case(M, mode):
     p2, T2, mdot_inlet = inlet(M, ambient_temp, ambient_pressure)
@@ -233,7 +234,7 @@ p5, T5 = LPT(p44, T44, gas_mass_flow, mdot_inlet, T21, T2)
 p64, T64, mass_flow_64, CP_64 = mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow)
 gas_mass_flow_AB, p7,T7, fuel_mass_flow_AB = duct(p64, T64, mass_flow_64, mode)
 Nozzle_eff, crit_p_ratio, mass_flow_nozzle, p8, T8 = nozzle(p7, T7, gas_mass_flow_AB, mode)
-rho8, v8, A8, v_inf, Fm, Fp, Ft = thrust(p8, T8, mass_flow_nozzle)
+rho8, v8, A8, v_inf, Fm, Fp, Ft, v_j = thrust(p8, T8, mass_flow_nozzle)
 
 
 table = [['inlet (2)','bypass (13)', 'LPC (21)', 'HPC (3)', 'CC (41)', 'HPT (44)', 'LPT (5)', 'mixer (64)', 'duct (7)', 'Nozzle (8, static)'], ['p [bar]'] + [p/1e5 for p in [p2, p21, p21, p3, p41, p44, p5, p64, p7, p8]], ['T [K]', T2,T21, T21, T3, T41, T44, T5, T64, T7, T8], ['Mass flow [kg/s]',mdot_inlet ,bypass_m, core_m, core_m, gas_mass_flow, gas_mass_flow , gas_mass_flow, mass_flow_64, gas_mass_flow_AB, mass_flow_nozzle]]
@@ -282,3 +283,40 @@ for k in range(len(cases)):
 
 plt.tight_layout()
 plt.show()
+
+def efficiencies(T3, T41, T64, T7, p7, core_m, mass_flow_64, mass_flow_nozzle,
+                 fuel_mass_flow, fuel_mass_flow_AB, Ft, v_inf):
+
+    T_g = T7
+    T8s = T7*(ambient_pressure/p7)**((kappa_gas-1)/kappa_gas)    # T8'
+
+    mdot_f = fuel_mass_flow + fuel_mass_flow_AB
+    mdot_cp_dT = core_m*CP_gas*(T41 - T3) + mass_flow_64*CP_gas*(T7 - T64)   # AB term is 0 in dry mode
+    P_gg = mass_flow_nozzle*CP_gas*(T_g - T8s)
+    dKE = 0.5*mass_flow_nozzle*(v_j**2 - v_inf**2)
+    P_thrust = mass_flow_nozzle*(v_j - v_inf)*v_inf
+
+    eta_comb = mdot_cp_dT/(mdot_f*fuel_caloric_value)
+    eta_thdy = P_gg/mdot_cp_dT
+    eta_jet = dKE/P_gg
+    eta_prop = P_thrust/dKE
+    eta_thermal = dKE/(mdot_f*fuel_caloric_value)
+    eta_total = P_thrust/(mdot_f*fuel_caloric_value)
+
+    assert np.isclose(eta_comb*eta_thdy*eta_jet*eta_prop, eta_total)
+    return v_j, eta_comb, eta_thdy, eta_jet, eta_prop, eta_thermal, eta_total
+
+v_j, eta_comb, eta_thdy, eta_jet, eta_prop, eta_thermal, eta_total = efficiencies(
+    T3, T41, T64, T7, p7, core_m, mass_flow_64, mass_flow_nozzle,
+    fuel_mass_flow, fuel_mass_flow_AB, Ft, v_inf)
+
+eff_table = [['Efficiency', 'Value [-]'],
+             ['Combustion', eta_comb],
+             ['Thermodynamic', eta_thdy],
+             ['Jet generator', eta_jet],
+             ['Propulsive', eta_prop],
+             ['Thermal', eta_thermal],
+             ['Total', eta_total],
+             ['Effective jet velocity [m/s]', v_j]]
+print('For a F100 engine operating at', speed, 'speed in', mode, 'mode the efficiencies are given in the table below')
+print(tb.tabulate(eff_table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.3f'))
