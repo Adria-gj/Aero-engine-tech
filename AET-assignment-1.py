@@ -155,11 +155,13 @@ def nozzle(p7, T7, gas_mass_flow_AB, mode):
         p8 = p7/crit_p_ratio
         T8 = T7/((kappa_gas+1)/2)
         mass_flow_nozzle = gas_mass_flow_AB
+        print("choked nozzle")
     else:
         # Flow is unchoked
         p8 = ambient_pressure
         T8 = T7*(1-Nozzle_eff*(1-((ambient_pressure/p7)**((kappa_gas-1)/kappa_gas))))
         mass_flow_nozzle = gas_mass_flow_AB
+        print("unchoked nozzle")
     return Nozzle_eff, crit_p_ratio, mass_flow_nozzle, p8, T8
 
 
@@ -183,4 +185,4 @@ Nozzle_eff, crit_p_ratio, mass_flow_nozzle, p8, T8 = nozzle(p7, T7, gas_mass_flo
 
 table = [['inlet (2)','bypass (13)', 'LPC (21)', 'HPC (3)', 'CC (41)', 'HPT (44)', 'LPT (5)', 'Mixer (64)', 'Duct (7)', 'Nozzle (8, static)'], ['p [bar]'] + [p/1e5 for p in [p2, p21, p21, p3, p41, p44, p5, p64, p7, p8]], ['T [K]', T2,T21, T21, T3, T41, T44, T5, T64, T7, T8], ['Mass flow [kg/s]',mdot_inlet ,bypass_m, core_m, core_m, gas_mass_flow, gas_mass_flow , gas_mass_flow, mass_flow_64, gas_mass_flow_AB, mass_flow_nozzle]]
 print('For a F100 engine operating at', speed,'speed in',mode,'mode The properties of p, T and mdot are given in the table below')
-print(tb.tabulate(table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.2f'))
+print(tb.tabulate(table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.3f'))
