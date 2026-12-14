@@ -1,5 +1,6 @@
 import numpy as np
 import tabulate as tb
+import matplotlib.pyplot as plt
 
 #params
 MTOW = 19.2 *1000#kg
@@ -65,7 +66,8 @@ kappa_air = 1.4
 CP_gas = 1150
 kappa_gas = 1.33
 fuel_caloric_value = 43e6 #J
-Rair = 287 #J/kgK
+R_air = CP_air*((kappa_air-1)/kappa_air) #J/kgK
+R_gas = CP_gas*((kappa_gas-1)/kappa_gas) #J/kgK
 
 #Inlet stage 2
 def inlet(M, ambient_t, ambient_p):
@@ -156,33 +158,71 @@ def nozzle(p7, T7, gas_mass_flow_AB, mode):
         p8 = p7/crit_p_ratio
         T8 = T7/((kappa_gas+1)/2)
         mass_flow_nozzle = gas_mass_flow_AB
-        print("choked nozzle")
     else:
         # Flow is unchoked
         p8 = ambient_pressure
         T8 = T7*(1-Nozzle_eff*(1-((ambient_pressure/p7)**((kappa_gas-1)/kappa_gas))))
         mass_flow_nozzle = gas_mass_flow_AB
-        print("unchoked nozzle")
     return Nozzle_eff, crit_p_ratio, mass_flow_nozzle, p8, T8
 
 def thrust (p8, T8, mass_flow_nozzle):
-    Rg = CP_gas*((kappa_gas-1)/kappa_gas)
-    rho8 = p8/(Rg*T8)
-    v8 = np.sqrt(kappa_gas * Rg * T8)
+    rho8 = p8/(R_gas*T8)
+    v8 = np.sqrt(kappa_gas * R_gas * T8)
     A8 = mass_flow_nozzle/(rho8*v8)
-    v_inf = M*np.sqrt(kappa_air*Rair*ambient_temp)
+    v_inf = M*np.sqrt(kappa_air*R_air*ambient_temp)
     Fm = mass_flow_nozzle*(v8-v_inf)
     Fp = A8*(p8-ambient_pressure)
     Ft = Fm + Fp
-    return Rg, rho8, v8, A8, v_inf, Fm, Fp, Ft
+    return rho8, v8, A8, v_inf, Fm, Fp, Ft
 
+def run_case(M, mode):
+    p2, T2, mdot_inlet = inlet(M, ambient_temp, ambient_pressure)
+    p21, T21, bypass_m, core_m = LPC(p2, T2, mdot_inlet)
+    p3, T3 = HPC(p21, T21)
+    p41, T41, gas_mass_flow, fuel_mass_flow = CC(p3, T3, core_m)
+    p44, T44 = HPT(p41, T41, gas_mass_flow, core_m, T3, T21)
+    p5, T5 = LPT(p44, T44, gas_mass_flow, mdot_inlet, T21, T2)
+    p64, T64, mass_flow_64, CP_64 = mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow)
+    gas_mass_flow_AB, p7, T7, fuel_mass_flow_AB = duct(p64, T64, mass_flow_64, mode)
+    Nozzle_eff, crit_p_ratio, mass_flow_nozzle, p8, T8 = nozzle(p7, T7, gas_mass_flow_AB, mode)
+    T = [ambient_temp, T2, T21, T3, T41, T44, T5, T64, T7, T8]
+    p = [ambient_pressure, p2, p21, p3, p41, p44, p5, p64, p7, p8]
+    return T, p
 
+N = 100   # points per process
 
-#    p8
-#    T8
-#    mass_flow_8
-#    return
-#Cruise, dry mode
+def process(T_start, T_end, p_start, p_end, s_start, cp, R):
+    # points between two stations: T and p change gradually along the process
+    f = np.linspace(0, 1, N)
+    T = T_start*(T_end/T_start)**f
+    p = p_start*(p_end/p_start)**f
+    S = s_start + cp*np.log(T/T_start) - R*np.log(p/p_start)
+    return S, T
+
+def ideal_cycle(M, mode):
+    # ideal Brayton: no losses, isentropic compression/expansion, only air properties
+    k = (kappa_air-1)/kappa_air
+    T0, p0 = ambient_temp, ambient_pressure
+    T2 = T0*(1 + (kappa_air-1)/2*M**2)
+    p2 = p0*(T2/T0)**(1/k)
+    T21, p21 = T2*LPC_p_ratio**k, p2*LPC_p_ratio
+    T3, p3 = T2*OPR**k, p2*OPR
+    T4, p4 = TIT, p3
+    # turbines drive HPC (core flow) and fan (core + bypass flow)
+    T5 = T4 - ((T3-T21) + (1+BPR)*(T21-T2))
+    p5 = p4*(T5/T4)**(1/k)
+    if mode == 'wet':
+        T7, p7 = afterburner_temp, p5
+    else:
+        T7, p7 = T5, p5
+    T8, p8 = T7*(p0/p7)**k, p0
+    T = [T0, T2, T21, T3, T4, T5, T7, T8, T0]
+    p = [p0, p2, p21, p3, p4, p5, p7, p8, p0]
+    names = ['0', '2', '21', '3', '4', '5', '7', '8', '0']
+    if mode == 'dry':   # no afterburner: station 7 is the same point as 5
+        del T[6], p[6], names[6]
+    return T, p, names
+
 M = Mach_number(speed)
 p2, T2, mdot_inlet = inlet(M, ambient_temp, ambient_pressure)
 p21, T21, bypass_m, core_m = LPC(p2, T2, mdot_inlet)
@@ -193,9 +233,52 @@ p5, T5 = LPT(p44, T44, gas_mass_flow, mdot_inlet, T21, T2)
 p64, T64, mass_flow_64, CP_64 = mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow)
 gas_mass_flow_AB, p7,T7, fuel_mass_flow_AB = duct(p64, T64, mass_flow_64, mode)
 Nozzle_eff, crit_p_ratio, mass_flow_nozzle, p8, T8 = nozzle(p7, T7, gas_mass_flow_AB, mode)
-Rg, rho8, v8, A8, v_inf, Fm, Fp, Ft = thrust(p8, T8, mass_flow_nozzle)
+rho8, v8, A8, v_inf, Fm, Fp, Ft = thrust(p8, T8, mass_flow_nozzle)
 
 
-table = [['inlet (2)','bypass (13)', 'LPC (21)', 'HPC (3)', 'CC (41)', 'HPT (44)', 'LPT (5)', 'Mixer (64)', 'Duct (7)', 'Nozzle (8, static)'], ['p [bar]'] + [p/1e5 for p in [p2, p21, p21, p3, p41, p44, p5, p64, p7, p8]], ['T [K]', T2,T21, T21, T3, T41, T44, T5, T64, T7, T8], ['Mass flow [kg/s]',mdot_inlet ,bypass_m, core_m, core_m, gas_mass_flow, gas_mass_flow , gas_mass_flow, mass_flow_64, gas_mass_flow_AB, mass_flow_nozzle]]
-print('For a F100 engine operating at', speed,'speed in',mode,'mode The properties of p, T and mdot are given in the table below')
+table = [['inlet (2)','bypass (13)', 'LPC (21)', 'HPC (3)', 'CC (41)', 'HPT (44)', 'LPT (5)', 'mixer (64)', 'duct (7)', 'Nozzle (8, static)'], ['p [bar]'] + [p/1e5 for p in [p2, p21, p21, p3, p41, p44, p5, p64, p7, p8]], ['T [K]', T2,T21, T21, T3, T41, T44, T5, T64, T7, T8], ['Mass flow [kg/s]',mdot_inlet ,bypass_m, core_m, core_m, gas_mass_flow, gas_mass_flow , gas_mass_flow, mass_flow_64, gas_mass_flow_AB, mass_flow_nozzle]]
+print('For a F100 engine operating at', speed,'speed in',mode,'mode the properties of p, T and mdot are given in the table below')
 print(tb.tabulate(table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.2f'))
+#print('For a F100 engine operating at', speed,'speed in',mode,'mode the thrust produced is',Ft,'N')
+print('For a F100 engine operating at', speed,'speed in',mode,'mode the thrust for a choked nozzle is given in the table below')
+thrust_table = [['', 'Thrust [kN]'], ['Momentum thrust', Fm/1000], ['Pressure thrust', Fp/1000], ['Total F', Ft/1000]]
+print(tb.tabulate(thrust_table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.2f'))
+
+processes = ['0 → 2, inlet', '2 → 21, fan', '21 → 3, HPC', '3 → 41, combustion',
+             '41 → 44, HPT', '44 → 5, LPT', '5 → 64, mixing', '64 → 7, afterburner/duct', '7 → 8, nozzle']
+cases = [(Cruise_speed, 'dry', 'Dry mode, M = 0.9'), (Cruise_speed, 'wet', 'Wet mode, M = 0.9'), (Max_speed, 'wet', 'Wet mode, M = 2.0')]
+
+plt.figure(figsize=(18, 6))
+for k in range(len(cases)):
+    M_case, mode_case, name = cases[k]
+    T, p = run_case(M_case, mode_case)
+    plt.subplot(1, 3, k+1)
+    s_start = 0
+    for i in range(len(processes)):
+        if i < 3:     # inlet, fan, HPC: air
+            cp, R = CP_air, R_air
+        else:         # from combustion chamber on: gas
+            cp, R = CP_gas, R_gas
+        S, Tline = process(T[i], T[i+1], p[i], p[i+1], s_start, cp, R)
+        plt.plot(S, Tline, label=processes[i])
+        s_start = S[-1]
+        # ideal Brayton cycle
+    T_id, p_id, names = ideal_cycle(M_case, mode_case)
+    s_id = 0
+    for i in range(len(T_id) - 1):
+        S, Tline = process(T_id[i], T_id[i + 1], p_id[i], p_id[i + 1], s_id, CP_air, R_air)
+        if i == 0:
+            plt.plot(S, Tline, color='black', label='ideal Brayton cycle')
+        else:
+            plt.plot(S, Tline, color='black')
+        plt.plot(S[0], Tline[0], 'o', color='black')
+        plt.annotate(names[i], (S[0], Tline[0]), textcoords='offset points', xytext=(-15, 5), fontsize=9)
+        s_id = S[-1]
+    plt.title('F100 T-s Graph, ' + name)
+    plt.xlabel('s (J/kgK)')
+    plt.ylabel('Temperature (K)')
+    plt.grid(True)
+    plt.legend(loc='upper center', bbox_to_anchor=(0.5, -0.12), ncol=3, fontsize=8)
+
+plt.tight_layout()
+plt.show()
