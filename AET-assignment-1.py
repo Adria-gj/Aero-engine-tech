@@ -65,6 +65,7 @@ kappa_air = 1.4
 CP_gas = 1150
 kappa_gas = 1.33
 fuel_caloric_value = 43e6 #J
+Rair = 287 #J/kgK
 
 #Inlet stage 2
 def inlet(M, ambient_t, ambient_p):
@@ -115,7 +116,7 @@ def LPT(p44, T44, gas_mass_flow, mdot_inlet, T21, T2):
     return p5, T5
 
 #Mixing of the flows, stage 64
-def Mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow):
+def mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow):
     mass_flow_64 = bypass_m + gas_mass_flow
     p64 = (p21*bypass_m+p5*gas_mass_flow)/(mass_flow_64)
     #Temperature after mixing using conservation of enthalpy
@@ -129,7 +130,7 @@ def Mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow):
    # return p7
 
 #Duct function Test
-def Duct(p64, T64, mass_flow_64, mode):
+def duct(p64, T64, mass_flow_64, mode):
     if mode == 'dry':
        p7 = AB_p_ratio_dry * p64
        T7 = T64
@@ -164,6 +165,17 @@ def nozzle(p7, T7, gas_mass_flow_AB, mode):
         print("unchoked nozzle")
     return Nozzle_eff, crit_p_ratio, mass_flow_nozzle, p8, T8
 
+def thrust (p8, T8, mass_flow_nozzle):
+    Rg = CP_gas*((kappa_gas-1)/kappa_gas)
+    rho8 = p8/(Rg*T8)
+    v8 = np.sqrt(kappa_gas * Rg * T8)
+    A8 = mass_flow_nozzle/(rho8*v8)
+    v_inf = M*np.sqrt(kappa_air*Rair*ambient_temp)
+    Fm = mass_flow_nozzle*(v8-v_inf)
+    Fp = A8*(p8-ambient_pressure)
+    Ft = Fm + Fp
+    return Rg, rho8, v8, A8, v_inf, Fm, Fp, Ft
+
 
 
 #    p8
@@ -178,11 +190,12 @@ p3, T3 = HPC(p21, T21)
 p41, T41, gas_mass_flow, fuel_mass_flow = CC(p3, T3, core_m)
 p44, T44 = HPT(p41, T41, gas_mass_flow, core_m, T3, T21)
 p5, T5 = LPT(p44, T44, gas_mass_flow, mdot_inlet, T21, T2)
-p64, T64, mass_flow_64, CP_64 = Mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow)
-gas_mass_flow_AB, p7,T7, fuel_mass_flow_AB = Duct(p64, T64, mass_flow_64, mode)
+p64, T64, mass_flow_64, CP_64 = mixer(p21, T21, bypass_m, p5, T5, gas_mass_flow)
+gas_mass_flow_AB, p7,T7, fuel_mass_flow_AB = duct(p64, T64, mass_flow_64, mode)
 Nozzle_eff, crit_p_ratio, mass_flow_nozzle, p8, T8 = nozzle(p7, T7, gas_mass_flow_AB, mode)
+Rg, rho8, v8, A8, v_inf, Fm, Fp, Ft = thrust(p8, T8, mass_flow_nozzle)
 
 
 table = [['inlet (2)','bypass (13)', 'LPC (21)', 'HPC (3)', 'CC (41)', 'HPT (44)', 'LPT (5)', 'Mixer (64)', 'Duct (7)', 'Nozzle (8, static)'], ['p [bar]'] + [p/1e5 for p in [p2, p21, p21, p3, p41, p44, p5, p64, p7, p8]], ['T [K]', T2,T21, T21, T3, T41, T44, T5, T64, T7, T8], ['Mass flow [kg/s]',mdot_inlet ,bypass_m, core_m, core_m, gas_mass_flow, gas_mass_flow , gas_mass_flow, mass_flow_64, gas_mass_flow_AB, mass_flow_nozzle]]
 print('For a F100 engine operating at', speed,'speed in',mode,'mode The properties of p, T and mdot are given in the table below')
-print(tb.tabulate(table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.3f'))
+print(tb.tabulate(table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.2f'))
