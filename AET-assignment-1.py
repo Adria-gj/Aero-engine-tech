@@ -320,3 +320,105 @@ eff_table = [['Efficiency', 'Value [-]'],
              ['Effective jet velocity [m/s]', v_j]]
 print('For a F100 engine operating at', speed, 'speed in', mode, 'mode the efficiencies are given in the table below')
 print(tb.tabulate(eff_table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.3f'))
+
+#Sankey diagram of the power flow for the selected case
+def sankey(ax, eta_comb, eta_thdy, eta_jet, eta_prop, title):
+    P = [100.0]
+    for e in (eta_comb, eta_thdy, eta_jet, eta_prop):
+        P.append(P[-1]*e)                        # chemical, heat, gas, jet, thrust power [%]
+    L = [P[i] - P[i+1] for i in range(4)]        # losses [%]
+    stages = ['CHEMICAL POWER', 'HEAT', 'GAS POWER', 'PROPULSIVE JET POWER', 'THRUST POWER']
+    loss_names = ['incomplete\ncombustion', 'heat', 'heat', 'kin. energy']
+    eff_names = ['Combustion\nEfficiency', 'Thermodynamic\nEfficiency',
+                 'Jet Generation\nEfficiency', 'Propulsive\nEfficiency']
+
+    Hb = 22.0                                    # box height
+    xb0, xb1 = -140.0, 104.0                     # box left and right edge
+    r = 8.0                                      # inner bend radius of the loss branches
+    x_e = 128.0                                  # loss bands end here, arrowheads start
+    pink, dark, blue = '#f4d5d8', '#a8323e', '#4a7ebb'
+
+    # vertical layout: the gap below each box grows with the loss that leaves in it
+    y_top, y_bot = [0.0], [-Hb]
+    for i in range(4):
+        y_top.append(y_bot[i] - max(L[i] + 24.0, 26.0))
+        y_bot.append(y_top[i+1] - Hb)
+
+    def draw(path):
+        xs, ys = zip(*path)
+        ax.plot(xs, ys, color=dark, lw=1.2, zorder=2)                       # outline
+        ax.fill(xs, ys, facecolor=pink, edgecolor=dark, linewidth=0,
+                hatch='.....', zorder=1)                                    # hatched flow
+
+    # flow entering from above the first box
+    y0 = y_top[0] + 12.0
+    draw([(0, y_bot[0]), (0, y0), (P[0], y0), (P[0], y_bot[0])])
+
+    # one polygon per stage: main column plus the branch that leaves to the right
+    loss_mid = []
+    for i in range(4):
+        ys = y_bot[i] - 4.0                      # bend starts here
+        cx = P[i] + r                            # bend center
+        y_hi, y_lo = ys - r, ys - r - L[i]       # top and bottom edge of the horizontal band
+        hw = min(4.0 + 0.06*L[i], 7.0)           # arrowhead overhang
+        hl = 14.0 + 0.1*L[i]                     # arrowhead length
+        th = np.linspace(np.pi, 1.5*np.pi, 30)
+        inner = [(cx + r*np.cos(t), ys + r*np.sin(t)) for t in th]
+        outer = [(cx + (r + L[i])*np.cos(t), ys + (r + L[i])*np.sin(t)) for t in th[::-1]]
+        y_mid = (y_hi + y_lo)/2
+        path = ([(P[i], y_bot[i])] + inner +
+                [(x_e, y_hi), (x_e, y_hi + hw), (x_e + hl, y_mid), (x_e, y_lo - hw), (x_e, y_lo)] +
+                outer + [(P[i+1], y_bot[i+1])])
+        xs, ys_ = zip(*path)
+        ax.plot(xs, ys_, color=dark, lw=1.2, zorder=2)
+        ax.plot([0, 0], [y_bot[i], y_bot[i+1]], color=dark, lw=1.2, zorder=2)   # left edge
+        ax.fill(list(xs) + [0, 0], list(ys_) + [y_bot[i+1], y_bot[i]],
+                facecolor=pink, edgecolor=dark, linewidth=0, hatch='.....', zorder=1)
+        ax.text(x_e + hl + 6, y_mid, f'{loss_names[i]}\n{L[i]:.1f} %',
+                ha='left', va='center', fontsize=11, linespacing=1.4, zorder=4)
+        loss_mid.append(y_mid)
+
+    # thrust power arrow leaving downward
+    yb, sh, hw2, hl2 = y_bot[4], 12.0, 10.0, 18.0
+    draw([(P[4], yb), (P[4], yb - sh), (P[4] + hw2, yb - sh), (P[4]/2, yb - sh - hl2),
+          (-hw2, yb - sh), (0, yb - sh), (0, yb)])
+
+    # stage boxes with name (left) and power (right)
+    for k in range(5):
+        ax.add_patch(plt.Rectangle((xb0, y_bot[k]), xb1 - xb0, Hb, facecolor='white',
+                                   edgecolor='black', lw=1.3, zorder=3))
+        ax.text(xb0 + 6, y_bot[k] + Hb/2, stages[k], ha='left', va='center', fontsize=11, zorder=4)
+        ax.text(P[k] - 3, y_bot[k] + Hb/2, f'{P[k]:.1f} %', ha='right', va='center',
+                fontsize=11, zorder=4)
+
+    # left brackets with efficiency names
+    xl = xb0 - 6
+    for i in range(4):
+        ya, yb2 = y_bot[i] + Hb/2, y_bot[i+1] + Hb/2
+        ym = (ya + yb2)/2
+        ax.plot([xl + 3, xl, xl, xl + 3], [ya, ya, yb2, yb2], color=blue, lw=2)
+        ax.plot([xl, xl - 4], [ym, ym], color=blue, lw=2)
+        ax.text(xl - 7, ym, eff_names[i], ha='right', va='center', style='italic', fontsize=11,
+                bbox=dict(boxstyle='square,pad=0.5', facecolor='white', edgecolor='gray'))
+
+    # right brackets: thermal and total efficiency
+    def rbracket(x, y1, y2, text):
+        ym = (y1 + y2)/2
+        ax.plot([x - 3, x, x, x - 3], [y1, y1, y2, y2], color=blue, lw=2)
+        ax.plot([x, x + 4], [ym, ym], color=blue, lw=2)
+        ax.text(x + 9, ym, text, rotation=270, ha='center', va='center', fontsize=10)
+    rbracket(215, loss_mid[0] + 16, loss_mid[2] - 16, 'Thermal Efficiency')
+    rbracket(240, loss_mid[0] + 16, loss_mid[3] - 16, 'Total Efficiency')
+
+    ax.set_xlim(-225, 256)
+    ax.set_ylim(y_bot[4] - sh - hl2 - 6, y0 + 8)
+    ax.set_aspect('equal')
+    ax.axis('off')
+    ax.set_title(title, fontsize=13)
+
+fig_s, ax_s = plt.subplots(figsize=(13, 9))
+sankey(ax_s, eta_comb, eta_thdy, eta_jet, eta_prop,
+       'F100 power flow, ' + speed + ', ' + mode + ' mode')
+plt.tight_layout()
+# fig_s.savefig('sankey_' + speed + '_' + mode + '.png', dpi=200)   # uncomment to save
+plt.show()
