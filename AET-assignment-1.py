@@ -319,7 +319,7 @@ eff_table = [['Efficiency', 'Value [-]'],
              ['Total', eta_total],
              ['Effective jet velocity [m/s]', v_j]]
 print('For a F100 engine operating at', speed, 'speed in', mode, 'mode the efficiencies are given in the table below')
-print(tb.tabulate(eff_table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.3f'))
+print(tb.tabulate(eff_table, headers='firstrow', tablefmt='fancy_grid', floatfmt='.2f'))
 
 #Sankey diagram of the power flow for the selected case
 def sankey(ax, eta_comb, eta_thdy, eta_jet, eta_prop, title):
@@ -375,7 +375,7 @@ def sankey(ax, eta_comb, eta_thdy, eta_jet, eta_prop, title):
         ax.fill(list(xs) + [0, 0], list(ys_) + [y_bot[i+1], y_bot[i]],
                 facecolor=pink, edgecolor=dark, linewidth=0, hatch='.....', zorder=1)
         ax.text(x_e + hl + 6, y_mid, f'{loss_names[i]}\n{L[i]:.1f} %',
-                ha='left', va='center', fontsize=11, linespacing=1.4, zorder=4)
+                ha='left', va='center', fontsize=20, linespacing=1.4, zorder=4)
         loss_mid.append(y_mid)
 
     # thrust power arrow leaving downward
@@ -387,9 +387,9 @@ def sankey(ax, eta_comb, eta_thdy, eta_jet, eta_prop, title):
     for k in range(5):
         ax.add_patch(plt.Rectangle((xb0, y_bot[k]), xb1 - xb0, Hb, facecolor='white',
                                    edgecolor='black', lw=1.3, zorder=3))
-        ax.text(xb0 + 6, y_bot[k] + Hb/2, stages[k], ha='left', va='center', fontsize=11, zorder=4)
+        ax.text(xb0 + 6, y_bot[k] + Hb/2, stages[k], ha='left', va='center', fontsize=20, zorder=4)
         ax.text(P[k] - 3, y_bot[k] + Hb/2, f'{P[k]:.1f} %', ha='right', va='center',
-                fontsize=11, zorder=4)
+                fontsize=20, zorder=4)
 
     # left brackets with efficiency names
     xl = xb0 - 6
@@ -398,7 +398,7 @@ def sankey(ax, eta_comb, eta_thdy, eta_jet, eta_prop, title):
         ym = (ya + yb2)/2
         ax.plot([xl + 3, xl, xl, xl + 3], [ya, ya, yb2, yb2], color=blue, lw=2)
         ax.plot([xl, xl - 4], [ym, ym], color=blue, lw=2)
-        ax.text(xl - 7, ym, eff_names[i], ha='right', va='center', style='italic', fontsize=11,
+        ax.text(xl - 7, ym, eff_names[i], ha='right', va='center', style='italic', fontsize=20,
                 bbox=dict(boxstyle='square,pad=0.5', facecolor='white', edgecolor='gray'))
 
     # right brackets: thermal and total efficiency
@@ -406,7 +406,7 @@ def sankey(ax, eta_comb, eta_thdy, eta_jet, eta_prop, title):
         ym = (y1 + y2)/2
         ax.plot([x - 3, x, x, x - 3], [y1, y1, y2, y2], color=blue, lw=2)
         ax.plot([x, x + 4], [ym, ym], color=blue, lw=2)
-        ax.text(x + 9, ym, text, rotation=270, ha='center', va='center', fontsize=10)
+        ax.text(x + 9, ym, text, rotation=270, ha='center', va='center', fontsize=20)
     rbracket(215, loss_mid[0] + 16, loss_mid[2] - 16, 'Thermal Efficiency')
     rbracket(240, loss_mid[0] + 16, loss_mid[3] - 16, 'Total Efficiency')
 
@@ -414,11 +414,11 @@ def sankey(ax, eta_comb, eta_thdy, eta_jet, eta_prop, title):
     ax.set_ylim(y_bot[4] - sh - hl2 - 6, y0 + 8)
     ax.set_aspect('equal')
     ax.axis('off')
-    ax.set_title(title, fontsize=13)
+    #ax.set_title(title, fontsize=13)
 
 fig_s, ax_s = plt.subplots(figsize=(13, 9))
 sankey(ax_s, eta_comb, eta_thdy, eta_jet, eta_prop,
-       'F100 power flow, ' + speed + ', ' + mode + ' mode')
+       'F100 efficiency Sankey Diagram at, ' + speed + ', ' + mode + ' mode')
 plt.tight_layout()
-# fig_s.savefig('sankey_' + speed + '_' + mode + '.png', dpi=200)   # uncomment to save
+fig_s.savefig('sankey_' + speed + '_' + mode + '.png', dpi=200)   # uncomment to save
 plt.show()
